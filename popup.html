@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 260px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      padding: 16px;
+      background: #fff;
+      color: #1a1a1a;
+    }
+    h1 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #e53e3e;
+    }
+    .shortcuts {
+      font-size: 12px;
+      color: #555;
+      margin-bottom: 14px;
+      line-height: 1.7;
+    }
+    .shortcuts kbd {
+      display: inline-block;
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: #1a1a1a;
+      min-width: 20px;
+      text-align: center;
+    }
+    #toggleBtn {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s, color 0.2s;
+      background: #e5e7eb;
+      color: #333;
+    }
+    #toggleBtn.active {
+      background: #e53e3e;
+      color: #fff;
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 11px;
+      color: #888;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>1000Kitap Shortcut</h1>
+  <div class="shortcuts">
+    <kbd>W</kbd> Yukarı &nbsp;
+    <kbd>S</kbd> Aşağı<br>
+    <kbd>E</kbd> Beğen
+  </div>
+  <button id="toggleBtn">Oto-Beğeni: KAPALI</button>
+  <div id="status">—</div>
+  <script src="popup.js"></script>
+</body>
+</html>
