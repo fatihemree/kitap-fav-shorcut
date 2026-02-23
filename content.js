@@ -1,6 +1,6 @@
 (() => {
-  let currentIndex = -1;
-  let previousPost = null;
+  // --- State ---
+  let currentPostId = null;
   let autoLikeActive = false;
   let autoLikeTimer = null;
   let skipWait = false;
@@ -9,24 +9,69 @@
   const CHAR_DELAY = 15;
   const MAX_DELAY = 8000;
 
-  function getPosts() {
-    return document.querySelectorAll('div.bg-ana.pt-4.w-full.overflow-hidden');
+  // --- Inject CSS ---
+  const style = document.createElement('style');
+  style.textContent = `
+    .kitap-active {
+      outline: 2px solid #e53e3e !important;
+      outline-offset: -2px !important;
+    }
+    .kitap-liked-flash {
+      background-color: #fef2f2 !important;
+      transition: background-color 0.3s !important;
+    }
+  `;
+  document.head.appendChild(style);
+
+  // --- Core Helpers ---
+
+  function getFeedSection() {
+    return document.querySelector('section.dr.w-full.min-h-100vh');
   }
 
-  function highlightPost(index) {
+  function getPosts() {
+    const feed = getFeedSection();
+    if (!feed) return [];
+    return [...feed.querySelectorAll('div.bg-ana.pt-4.w-full.overflow-hidden')];
+  }
+
+  function getPostId(post) {
+    const link = post.querySelector('a[href*="/gonderi/"]');
+    if (!link) return null;
+    const match = link.getAttribute('href').match(/\/gonderi\/(\d+)/);
+    return match ? match[1] : null;
+  }
+
+  function getPostById(id) {
+    if (!id) return null;
     const posts = getPosts();
-    if (previousPost) {
-      previousPost.style.outline = 'none';
-      previousPost.style.outlineOffset = '';
-    }
-    if (index >= 0 && index < posts.length) {
-      const post = posts[index];
-      post.style.outline = '2px solid #e53e3e';
-      post.style.outlineOffset = '-2px';
+    return posts.find((p) => getPostId(p) === id) || null;
+  }
+
+  function getCurrentIndex() {
+    if (!currentPostId) return -1;
+    const posts = getPosts();
+    return posts.findIndex((p) => getPostId(p) === currentPostId);
+  }
+
+  // --- Highlight ---
+
+  function clearAllHighlights() {
+    document.querySelectorAll('.kitap-active').forEach((el) => {
+      el.classList.remove('kitap-active');
+    });
+  }
+
+  function highlightPost(postId) {
+    clearAllHighlights();
+    const post = getPostById(postId);
+    if (post) {
+      post.classList.add('kitap-active');
       post.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      previousPost = post;
     }
   }
+
+  // --- Like ---
 
   function isAlreadyLiked(post) {
     const likeBtn = post.querySelector('button[aria-label*="Be"]');
@@ -36,10 +81,8 @@
   }
 
   function likeCurrentPost() {
-    const posts = getPosts();
-    if (currentIndex < 0 || currentIndex >= posts.length) return;
-    const post = posts[currentIndex];
-
+    const post = getPostById(currentPostId);
+    if (!post) return;
     if (isAlreadyLiked(post)) return;
 
     const likeBtn = post.querySelector('button[aria-label*="Be"]');
@@ -47,17 +90,18 @@
 
     likeBtn.click();
 
-    post.style.transition = 'background-color 0.3s';
-    post.style.backgroundColor = '#fef2f2';
+    post.classList.add('kitap-liked-flash');
     setTimeout(() => {
-      post.style.backgroundColor = '';
+      post.classList.remove('kitap-liked-flash');
     }, 400);
   }
 
+  // --- Text & Delay ---
+
   function getPostTextLength(post) {
-    const contentDiv = post.querySelectorAll('span');
+    const spans = post.querySelectorAll('span');
     let totalLen = 0;
-    contentDiv.forEach((s) => {
+    spans.forEach((s) => {
       totalLen += s.textContent.length;
     });
     return totalLen || post.textContent.length;
@@ -67,8 +111,12 @@
     return Math.min(BASE_DELAY + textLength * CHAR_DELAY, MAX_DELAY);
   }
 
+  // --- Load More ---
+
   function loadMorePosts() {
-    const loadingDiv = document.querySelector('div.dr.h-15.justify-center');
+    const feed = getFeedSection();
+    if (!feed) return false;
+    const loadingDiv = feed.querySelector('div.dr.h-15.justify-center');
     if (loadingDiv) {
       const btn = loadingDiv.querySelector('button');
       if (btn) {
@@ -76,33 +124,41 @@
         return true;
       }
     }
-    // Fallback: scroll to bottom to trigger infinite scroll
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     return true;
   }
+
+  // --- Navigation ---
 
   function moveToPost(direction) {
     const posts = getPosts();
     if (posts.length === 0) return;
 
-    let newIndex = currentIndex + direction;
+    const currentIdx = getCurrentIndex();
+    let newIdx = currentIdx + direction;
 
-    if (newIndex < 0) newIndex = 0;
+    if (newIdx < 0) newIdx = 0;
 
-    if (newIndex >= posts.length) {
+    if (newIdx >= posts.length) {
       loadMorePosts();
       setTimeout(() => {
         const updatedPosts = getPosts();
-        if (newIndex < updatedPosts.length) {
-          currentIndex = newIndex;
-          highlightPost(currentIndex);
+        if (newIdx < updatedPosts.length) {
+          const id = getPostId(updatedPosts[newIdx]);
+          if (id) {
+            currentPostId = id;
+            highlightPost(currentPostId);
+          }
         }
       }, 1500);
       return;
     }
 
-    currentIndex = newIndex;
-    highlightPost(currentIndex);
+    const id = getPostId(posts[newIdx]);
+    if (id) {
+      currentPostId = id;
+      highlightPost(currentPostId);
+    }
   }
 
   // --- Auto-Like Engine ---
@@ -110,8 +166,7 @@
   function processCurrentPost() {
     if (!autoLikeActive) return;
 
-    const posts = getPosts();
-    const post = posts[currentIndex];
+    const post = getPostById(currentPostId);
     if (!post) return;
 
     const textLen = getPostTextLength(post);
@@ -132,15 +187,21 @@
     if (!autoLikeActive) return;
 
     const posts = getPosts();
+    const currentIdx = getCurrentIndex();
 
-    if (currentIndex >= posts.length - 1) {
+    if (currentIdx >= posts.length - 1) {
       loadMorePosts();
       setTimeout(() => {
         const newPosts = getPosts();
-        if (currentIndex < newPosts.length - 1) {
-          currentIndex++;
-          highlightPost(currentIndex);
-          processCurrentPost();
+        const idx = getCurrentIndex();
+        if (idx < newPosts.length - 1) {
+          const nextPost = newPosts[idx + 1];
+          const id = getPostId(nextPost);
+          if (id) {
+            currentPostId = id;
+            highlightPost(currentPostId);
+            processCurrentPost();
+          }
         } else {
           stopAutoLike();
         }
@@ -148,15 +209,25 @@
       return;
     }
 
-    currentIndex++;
-    highlightPost(currentIndex);
-    processCurrentPost();
+    const nextPost = posts[currentIdx + 1];
+    const id = getPostId(nextPost);
+    if (id) {
+      currentPostId = id;
+      highlightPost(currentPostId);
+      processCurrentPost();
+    }
   }
 
   function startAutoLike() {
     autoLikeActive = true;
-    if (currentIndex < 0) {
-      currentIndex = -1;
+    if (!currentPostId) {
+      const posts = getPosts();
+      if (posts.length > 0) {
+        currentPostId = getPostId(posts[0]);
+        highlightPost(currentPostId);
+        processCurrentPost();
+        return;
+      }
     }
     autoLikeNext();
   }
@@ -215,10 +286,12 @@
       sendResponse({ autoLikeActive });
     }
     if (message.action === 'getStatus') {
+      const posts = getPosts();
+      const idx = getCurrentIndex();
       sendResponse({
         autoLikeActive,
-        currentIndex,
-        totalPosts: getPosts().length,
+        currentIndex: idx,
+        totalPosts: posts.length,
       });
     }
     return true;
