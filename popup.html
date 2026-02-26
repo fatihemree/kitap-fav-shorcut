@@ -52,6 +52,60 @@
       background: #e53e3e;
       color: #fff;
     }
+    .limit-section {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #555;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .limit-section label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #limitMax {
+      width: 42px;
+      padding: 3px 4px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      font-size: 12px;
+      text-align: center;
+    }
+    #limitMax:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .total-limit-section {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #555;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .total-limit-section label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #totalLimitMax {
+      width: 50px;
+      padding: 3px 4px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      font-size: 12px;
+      text-align: center;
+    }
+    #totalLimitMax:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
     #status {
       margin-top: 10px;
       font-size: 11px;
@@ -68,6 +122,20 @@
     <kbd>E</kbd> Beğen
   </div>
   <button id="toggleBtn">Oto-Beğeni: KAPALI</button>
+  <div class="limit-section">
+    <label>
+      <input type="checkbox" id="limitCheck">
+      Kullanıcı başına maks:
+    </label>
+    <input type="number" id="limitMax" value="3" min="1" max="99" disabled>
+  </div>
+  <div class="total-limit-section">
+    <label>
+      <input type="checkbox" id="totalLimitCheck">
+      Maks toplam beğeni:
+    </label>
+    <input type="number" id="totalLimitMax" value="50" min="1" max="9999" disabled>
+  </div>
   <div id="status">—</div>
   <script src="popup.js"></script>
 </body>

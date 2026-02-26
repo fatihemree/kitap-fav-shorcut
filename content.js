@@ -4,6 +4,12 @@
   let autoLikeActive = false;
   let autoLikeTimer = null;
   let skipWait = false;
+  let userLimitEnabled = false;
+  let userLimitMax = 3;
+  const userLikeCounts = {};
+  let totalLikes = 0;
+  let totalLimitEnabled = false;
+  let totalLimitMax = 50;
 
   const BASE_DELAY = 1500;
   const CHAR_DELAY = 15;
@@ -25,20 +31,23 @@
 
   // --- Core Helpers ---
 
-  function getFeedSection() {
-    return document.querySelector('section.dr.w-full.min-h-100vh');
-  }
-
   function getPosts() {
-    const feed = getFeedSection();
-    if (!feed) return [];
-    return [...feed.querySelectorAll('div.bg-ana.pt-4.w-full.overflow-hidden')];
+    // Try scoped query first, then fall back to document-wide
+    const feed =
+      document.querySelector('section.dr.w-full.min-h-100vh') ||
+      document.querySelector('section.dr.w-full');
+    const container = feed || document;
+    const posts = [
+      ...container.querySelectorAll('div.bg-ana.pt-4.w-full.overflow-hidden'),
+    ];
+    return posts;
   }
 
   function getPostId(post) {
     const link = post.querySelector('a[href*="/gonderi/"]');
     if (!link) return null;
-    const match = link.getAttribute('href').match(/\/gonderi\/(\d+)/);
+    const href = link.getAttribute('href');
+    const match = href.match(/\/gonderi\/(\d+)/);
     return match ? match[1] : null;
   }
 
@@ -52,6 +61,25 @@
     if (!currentPostId) return -1;
     const posts = getPosts();
     return posts.findIndex((p) => getPostId(p) === currentPostId);
+  }
+
+  function getPostUsername(post) {
+    const links = post.querySelectorAll('a[href]');
+    for (const link of links) {
+      const href = link.getAttribute('href');
+      if (
+        href &&
+        /^\/[a-zA-Z0-9_]+$/.test(href) &&
+        !href.startsWith('/konu') &&
+        !href.startsWith('/gonderi') &&
+        !href.startsWith('/kitap') &&
+        !href.startsWith('/yazar') &&
+        !href.startsWith('/populer')
+      ) {
+        return href.substring(1);
+      }
+    }
+    return null;
   }
 
   // --- Highlight ---
@@ -76,24 +104,45 @@
   function isAlreadyLiked(post) {
     const likeBtn = post.querySelector('button[aria-label*="Be"]');
     if (!likeBtn) return true;
-    const svgDiv = likeBtn.querySelector('div.dr.svg');
-    return svgDiv && svgDiv.classList.contains('fill-kirmizi');
+    // Check for red fill (liked state) on the SVG wrapper
+    const svgDiv = likeBtn.querySelector('[class*="fill-kirmizi"]');
+    return !!svgDiv;
   }
 
   function likeCurrentPost() {
     const post = getPostById(currentPostId);
-    if (!post) return;
-    if (isAlreadyLiked(post)) return;
+    if (!post) return false;
+    if (isAlreadyLiked(post)) return false;
+
+    // Toplam limit kontrolu
+    if (totalLimitEnabled && totalLikes >= totalLimitMax) {
+      if (autoLikeActive) stopAutoLike();
+      return false;
+    }
+
+    // Kullanici limiti kontrolu
+    const username = getPostUsername(post);
+    if (userLimitEnabled && username) {
+      const count = userLikeCounts[username] || 0;
+      if (count >= userLimitMax) return false;
+    }
 
     const likeBtn = post.querySelector('button[aria-label*="Be"]');
-    if (!likeBtn) return;
+    if (!likeBtn) return false;
 
     likeBtn.click();
+
+    // Sayaclari guncelle (her zaman)
+    totalLikes++;
+    if (username) {
+      userLikeCounts[username] = (userLikeCounts[username] || 0) + 1;
+    }
 
     post.classList.add('kitap-liked-flash');
     setTimeout(() => {
       post.classList.remove('kitap-liked-flash');
     }, 400);
+    return true;
   }
 
   // --- Text & Delay ---
@@ -114,16 +163,15 @@
   // --- Load More ---
 
   function loadMorePosts() {
-    const feed = getFeedSection();
-    if (!feed) return false;
-    const loadingDiv = feed.querySelector('div.dr.h-15.justify-center');
-    if (loadingDiv) {
-      const btn = loadingDiv.querySelector('button');
-      if (btn) {
-        btn.click();
-        return true;
-      }
+    // Try the known "Daha Fazla Goster" button
+    const btn = document.querySelector(
+      'div.dr.h-15.justify-center button, button:has(span)'
+    );
+    if (btn && btn.closest('div.dr.h-15')) {
+      btn.click();
+      return true;
     }
+    // Fallback: scroll to bottom to trigger infinite scroll
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     return true;
   }
@@ -163,11 +211,24 @@
 
   // --- Auto-Like Engine ---
 
+  function shouldSkipByLimit(post) {
+    if (!userLimitEnabled) return false;
+    const username = getPostUsername(post);
+    if (!username) return false;
+    return (userLikeCounts[username] || 0) >= userLimitMax;
+  }
+
   function processCurrentPost() {
     if (!autoLikeActive) return;
 
     const post = getPostById(currentPostId);
     if (!post) return;
+
+    // Limit asilmissa bekleme yapmadan atla
+    if (shouldSkipByLimit(post)) {
+      autoLikeNext();
+      return;
+    }
 
     const textLen = getPostTextLength(post);
     const delay = calculateDelay(textLen);
@@ -285,6 +346,16 @@
       }
       sendResponse({ autoLikeActive });
     }
+    if (message.action === 'setUserLimit') {
+      userLimitEnabled = message.enabled;
+      userLimitMax = message.max;
+      sendResponse({ userLimitEnabled, userLimitMax });
+    }
+    if (message.action === 'setTotalLimit') {
+      totalLimitEnabled = message.enabled;
+      totalLimitMax = message.max;
+      sendResponse({ totalLimitEnabled, totalLimitMax });
+    }
     if (message.action === 'getStatus') {
       const posts = getPosts();
       const idx = getCurrentIndex();
@@ -292,6 +363,11 @@
         autoLikeActive,
         currentIndex: idx,
         totalPosts: posts.length,
+        userLimitEnabled,
+        userLimitMax,
+        totalLikes,
+        totalLimitEnabled,
+        totalLimitMax,
       });
     }
     return true;
